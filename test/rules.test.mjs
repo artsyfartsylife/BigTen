@@ -32,8 +32,8 @@ for (let t = 0; t < 300; t++) {
 const st = R.newRound('medium', 1, 42);
 const before = st.cells.length;
 const add = R.addNumbers(st);
-assert.equal(add.length, R.ADD_COUNT);
-assert.equal(st.cells.length, before + R.ADD_COUNT);
+assert.equal(add.length, R.addCountFor(1));
+assert.equal(st.cells.length, before + R.addCountFor(1));
 assert.equal(st.plus, R.PLUS_SETS - 1);
 for (let i = 0; i < 9; i++) st.cells[i].gone = true;
 st.cells[9].gone = false;
@@ -74,3 +74,13 @@ z.cells = [R.cell(3), R.cell(7)];
 const zr = R.play(z, 0, 1);
 assert.ok(zr.refill && z.cells.length === 36 && zr.points >= R.BOARD_POINTS);
 console.log('rules ok');
+
+// each Add brings one more row than the last: 3, 4, 5, 6, 7 rows
+{
+  const st = R.newRound('medium', 1, 4242);
+  const got = [];
+  for (let i = 0; i < 5; i++) got.push(R.addNumbers(st).length / R.COLS);
+  assert.deepEqual(got, [3, 4, 5, 6, 7]);
+  assert.equal(R.addNumbers(st), null);
+}
+console.log('add rows ok');

@@ -1,7 +1,7 @@
 // Offline support. App files are fetched fresh when online (so updates show
 // up at once) and served from the cache when offline. Bump VERSION on every
 // release.
-const VERSION = 'bigten-v3';
+const VERSION = 'bigten-v4';
 
 const ASSETS = [
   './',

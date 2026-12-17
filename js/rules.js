@@ -18,17 +18,20 @@ export const MAX_SKIP_BONUS = 10;
 export const ROW_POINTS = 10; // each cleared row
 export const BOARD_POINTS = 30; // whole board cleared
 export const START_COUNT = 36; // numbers on a new board (4 rows)
-export const ADD_COUNT = 27; // numbers each Add brings in (3 rows)
+export const ADD_ROWS = 3; // rows the first Add brings in; each Add after brings one more
+// how many numbers Add number n (1 to 5) brings in: 3, 4, 5, 6 then 7 rows
+export const addCountFor = (n) => (ADD_ROWS + Math.max(1, n) - 1) * COLS;
 
 export const DIFFS = ['easy', 'medium', 'hard'];
 
 // Points goal for a stage. Starts gentle and climbs a little each stage.
 export function targetFor(diff, stage) {
   const s = Math.max(1, stage) - 1;
-  // Set so a stage takes all five Adds and most of the numbers cleared.
-  if (diff === 'easy') return Math.min(850 + s * 5, 900);
-  if (diff === 'medium') return Math.min(900 + s * 5, 950);
-  return Math.min(920 + s * 5, 970);
+  // Set so a stage takes all five Adds, with room to spare: a player who
+  // misses some pairs should still get there, using the two shuffles at most.
+  if (diff === 'easy') return Math.min(1150 + s * 5, 1200);
+  if (diff === 'medium') return Math.min(1200 + s * 5, 1250);
+  return Math.min(1250 + s * 5, 1300);
 }
 
 // ---- random numbers (seeded so a board can be rebuilt and tested) ----------
@@ -267,37 +270,14 @@ export function startValues(diff, r) {
 }
 
 // Shuffle: take the numbers left, close up every gap (so thin rows go away),
-// and mix them into a new order with pairs to find. Easy puts them back in
-// side-by-side pairs where it can, choosing pairs that add up to 10 first.
+// and put them back in a plain random order. It doesn't set up easy pairs.
 export function shuffleValues(vals, diff, r) {
-  if (diff === 'easy') {
-    const left = vals.slice();
-    const out = [];
-    while (left.length) {
-      const a = left.splice(Math.floor(r() * left.length), 1)[0];
-      let k = left.findIndex((b) => a + b === 10);
-      if (k < 0) k = left.findIndex((b) => fits(a, b));
-      out.push(a);
-      if (k >= 0) out.push(left.splice(k, 1)[0]);
-    }
-    return out;
+  const p = vals.slice();
+  for (let i = p.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [p[i], p[j]] = [p[j], p[i]];
   }
-  const tries = diff === 'medium' ? 40 : 12;
-  let best = null;
-  let bestN = -1;
-  for (let t = 0; t < tries; t++) {
-    const p = vals.slice();
-    for (let i = p.length - 1; i > 0; i--) {
-      const j = Math.floor(r() * (i + 1));
-      [p[i], p[j]] = [p[j], p[i]];
-    }
-    const n = tenPairs(p) * 2 + countPairs(p);
-    if (n > bestN) {
-      bestN = n;
-      best = p;
-    }
-  }
-  return best;
+  return p;
 }
 
 // ---- a round ---------------------------------------------------------------
@@ -359,7 +339,7 @@ export function addNumbers(st) {
   const L = st.cells.length;
   const back = Math.min(L, COLS + (L % COLS));
   const prefix = st.cells.slice(L - back).map((c) => (c.gone ? 0 : c.v));
-  const vals = makeBatch(st.diff, ADD_COUNT, roundRng(st), prefix);
+  const vals = makeBatch(st.diff, addCountFor(st.sets), roundRng(st), prefix);
   const add = vals.map((v) => cell(v, st.sets));
   st.cells = st.cells.concat(add);
   return add;

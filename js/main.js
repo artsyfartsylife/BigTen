@@ -34,9 +34,9 @@ function load() {
   s.prog = s.prog || {};
   s.rounds = s.rounds || {};
   // rounds saved before the new number mix and goals start fresh
-  if (s.rv !== 2) {
+  if (s.rv !== 3) {
     s.rounds = {};
-    s.rv = 2;
+    s.rv = 3;
   }
   for (const d of R.DIFFS) s.prog[d] = s.prog[d] || { stage: 1, done: 0 };
   let maxId = 1;
