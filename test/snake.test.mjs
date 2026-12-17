@@ -56,7 +56,7 @@ for (const lv of ['easy', 'medium', 'hard']) {
     nines += b.cells.filter((c) => c.v === 9).length;
     n += b.cells.length;
   }
-  assert.ok(nines / n < 0.06, lv + ' has few 9s: ' + (nines / n).toFixed(3));
+  assert.ok(nines / n < 0.03, lv + ' has few 9s: ' + (nines / n).toFixed(3));
 }
 // clearing every number wins the grand prize and ends the stage
 {
@@ -83,10 +83,10 @@ console.log('snake ok');
 // three snake levels, each with its own goal and number mix
 assert.equal(S.newRound(1, 5, 'easy').diff, 'snake-easy');
 assert.equal(S.levelOf('snake-hard'), 'hard');
-assert.equal(S.targetFor(1, 'easy'), 430);
-assert.equal(S.targetFor(1, 'medium'), 450);
-assert.equal(S.targetFor(1, 'hard'), 450);
-assert.equal(S.targetFor(99, 'medium'), 480);
+assert.equal(S.targetFor(1, 'easy'), 450);
+assert.equal(S.targetFor(1, 'medium'), 470);
+assert.equal(S.targetFor(1, 'hard'), 460);
+assert.equal(S.targetFor(99, 'medium'), 500);
 {
   const mean = (lv) => { let t = 0, n = 0; for (let k = 1; k < 30; k++) { const st = S.newRound(1, 77 * k, lv); for (const c of st.cells) { t += c.v; n++; } } return t / n; };
   assert.ok(mean('easy') < mean('medium') && mean('medium') < mean('hard'), 'harder levels bring bigger numbers');

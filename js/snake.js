@@ -19,9 +19,9 @@ export const GRAND_PRIZE = 250; // every number cleared
 // small numbers. 9s are rare everywhere, since a 9 can only go with a 1.
 export const SNAKE_MODES = ['snake-easy', 'snake-medium', 'snake-hard'];
 export const LEVELS = {
-  easy: { weights: [0, 20, 19, 18, 15, 12, 7, 4, 3, 1], goal: 430, shuffles: 5 },
-  medium: { weights: [0, 17, 16, 15, 14, 12, 9, 7, 5, 2], goal: 450, shuffles: 4 },
-  hard: { weights: [0, 13, 13, 12, 12, 11, 10, 9, 7, 3], goal: 450, shuffles: 3 },
+  easy: { weights: [0, 20, 19, 18, 15, 12, 7, 4, 3, 1], goal: 450, shuffles: 5 },
+  medium: { weights: [0, 17, 16, 15, 14, 12, 9, 7, 5, 2], goal: 470, shuffles: 4 },
+  hard: { weights: [0, 13, 13, 12, 12, 11, 10, 9, 7, 3], goal: 460, shuffles: 3 },
 };
 export const isSnake = (d) => typeof d === 'string' && d.startsWith(SNAKE);
 export const levelOf = (d) => {
@@ -53,7 +53,10 @@ function group(r, level) {
   const g = [];
   let rem = 10;
   while (rem > 0) {
-    const d = rem <= 9 && g.length && r() < 0.35 ? rem : digit(r, level, Math.min(9, rem - (g.length ? 0 : 1)));
+    // sometimes finish the set with what's left, less often when that's a big number
+    const w = LEVELS[level].weights;
+    const close = g.length && r() < 0.45 * Math.min(1, w[rem] / w[4]);
+    const d = close ? rem : digit(r, level, Math.min(9, rem - (g.length ? 0 : 1)));
     g.push(d);
     rem -= d;
   }
