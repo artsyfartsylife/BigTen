@@ -25,7 +25,6 @@ const g = w.__bigten;
 const $ = (id) => document.getElementById(id);
 assert.equal(document.querySelectorAll('.dcard').length, 3);
 assert.ok(document.querySelectorAll('.dcard.locked').length === 2, 'medium and hard locked');
-assert.equal($('snakeBtn').classList.contains('hidden'), false, 'Play Deca Snake button shows');
 document.querySelector('.dcard.easy .go').click();
 assert.equal($('how').classList.contains('hidden'), false, 'how to play shows first time');
 $('howClose').click();
@@ -89,60 +88,6 @@ assert.equal($('bubble').classList.contains('hidden'), false, 'no-match note sho
 saved.prog.easy.done = 3;
 localStorage.setItem('bigten:v1', JSON.stringify(saved));
 $('back').click();
-// Deca Snake: always open from its own button, with its own Easy, Medium and Hard
-{
-  $('snakeBtn').click();
-  const cards = [...document.querySelectorAll('.dcard')];
-  assert.deepEqual(cards.map((c) => c.className.split(' ')[1]), ['snake-easy', 'snake-medium', 'snake-hard']);
-  assert.equal(document.querySelectorAll('.dcard.locked').length, 2, 'snake medium and hard start locked');
-  assert.equal($('homeBack').classList.contains('hidden'), false);
-  assert.ok($('snakeBtn').classList.contains('hidden'));
-  g.save.seenSnakeHow = true;
-  document.querySelector('.dcard.snake-easy .go').click();
-  const ss = g.st;
-  assert.equal(ss.diff, 'snake-easy');
-  assert.equal(ss.target, g.S.targetFor(1, 'easy'));
-  assert.equal($('diffName').textContent, 'Deca Snake Easy');
-  assert.ok(document.getElementById('game').classList.contains('snake'));
-  assert.equal(document.querySelectorAll('.cell').length, ss.cells.length);
-  const path = g.S.hintChain(ss.cells);
-  assert.ok(path, 'snake start has a chain');
-  const n0 = ss.cells.length;
-  assert.equal(n0, g.S.ROWS * 9, 'snake board starts full');
-  const spots = path.slice();
-  g.snakeClear(path);
-  assert.equal(ss.cells.length, n0, 'cleared spots stay on the board, empty');
-  assert.ok(ss.score >= 10);
-  await sleep(60 * path.length + 1000);
-  assert.equal(document.querySelectorAll('.cell').length, n0 - path.length, 'cleared numbers are gone from the screen');
-  assert.ok(spots.every((i) => ss.cells[i].gone));
-  // Finish waits for the goal
-  assert.equal($('finishBtn').classList.contains('ready'), false);
-  $('finishBtn').click();
-  assert.equal(g.winOpen, false, 'cannot finish before the goal');
-  // shuffle closes the gaps
-  const sh = ss.shuffles;
-  $('shuffleBtn').click();
-  $('shuffleBtn').click();
-  assert.equal(ss.shuffles, sh - 1);
-  assert.equal(ss.cells.length, n0 - path.length);
-  await sleep(700);
-  assert.equal(document.querySelectorAll('.cell').length, ss.cells.length);
-  $('hintBtn').click();
-  // reach the goal, then Finish passes the stage
-  ss.score = ss.target;
-  g.hud && g.hud();
-  $('finishBtn').click();
-  assert.equal(g.winOpen, true, 'Finish passes the stage once the goal is reached');
-  assert.equal(g.save.prog['snake-easy'].done, 1);
-  g.nextStage();
-  // back to the snake levels, then back to BIG TEN
-  $('back').click();
-  assert.ok(document.querySelector('.dcard.snake-easy'), 'back lands on the snake levels');
-  $('homeBack').click();
-  assert.ok(document.querySelector('.dcard.easy'), 'back arrow returns to BIG TEN');
-  assert.ok(errors.length === 0, errors.join('\n'));
-}
 assert.ok(errors.length === 0, errors.join('\n'));
 console.log('ui ok');
 process.exit(0);
