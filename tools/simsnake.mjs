@@ -3,11 +3,12 @@
 import * as S from '../js/snake.js';
 import { rng } from '../js/rules.js';
 const runs = +process.argv[2] || 200;
+const LV = process.argv[3] || 'medium';
 const q = (a, p) => a.slice().sort((x, y) => x - y)[Math.floor(p * (a.length - 1))];
 for (const [name, hintShare] of [['careful', 0.3], ['casual', 0.8]]) {
   const c0 = [], c2 = [], lens = [], b5 = [], early = [];
   for (let s = 1; s <= runs; s++) {
-    const st = S.newRound(1, s * 9973); const target = st.target; st.target = 1e9;
+    const st = S.newRound(1, s * 9973, LV); const target = st.target; st.target = 1e9;
     const r = rng(s); let k0 = 0, before5 = 0, won5 = 0;
     for (let step = 0; step < 4000; step++) {
       let ch = null;

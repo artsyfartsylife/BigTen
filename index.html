@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
 <div id="app">
@@ -20,14 +20,19 @@
   <!-- level picker -->
   <section id="home" class="screen">
     <header class="homeTop">
-      <div class="logo"><span class="lt">BIG</span><span class="ln">TEN</span></div>
+      <button id="homeBack" class="icon hidden" aria-label="Back to BIG TEN">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div id="logoPairs" class="logo"><span class="lt">BIG</span><span class="ln">TEN</span></div>
+      <div id="logoSnake" class="logo snakeLogo hidden"><span class="lt">DECA</span><span class="ln">SNAKE</span></div>
       <button id="homeMenu" class="icon" aria-label="Settings">
         <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
       </button>
     </header>
-    <p class="tag">Make 10, one pair or one chain at a time</p>
+    <p id="homeTag" class="tag">Tap two numbers that match or add up to 10</p>
     <div id="cards" class="cards"></div>
     <div id="dots" class="dots"></div>
+    <button id="snakeBtn" class="snakeBtn"><span class="sbIcon">🐍</span><span class="sbText"><b>Play Deca Snake</b><small>Drag through numbers to make 10</small></span></button>
   </section>
 
   <!-- game -->
@@ -131,6 +136,6 @@
     </div>
   </div>
 </div>
-<script type="module" src="js/main.js?v=5"></script>
+<script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>

@@ -6,15 +6,24 @@ import * as S from './snake.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'bigten:v1';
-const MODES = [...R.DIFFS, S.SNAKE];
-const NAMES = { easy: 'Easy', medium: 'Medium', hard: 'Hard', snake: 'Deca Snake' };
+// Two sets of levels: the BIG TEN pairs game, and Deca Snake with its own three.
+const SETS = { pairs: R.DIFFS, snake: S.SNAKE_MODES };
+const MODES = [...SETS.pairs, ...SETS.snake];
+const setOf = (d) => (S.isSnake(d) ? 'snake' : 'pairs');
+const NAMES = {
+  easy: 'Easy', medium: 'Medium', hard: 'Hard',
+  'snake-easy': 'Easy', 'snake-medium': 'Medium', 'snake-hard': 'Hard',
+};
+const fullName = (d) => (S.isSnake(d) ? 'Deca Snake ' : '') + NAMES[d];
 const SUBS = {
   easy: 'Lots of pairs that make 10, close together. Great for kids.',
   medium: 'Pairs spread out more. A little more looking.',
   hard: 'Fewer pairs to start. Use your adds well.',
-  snake: 'Drag through touching numbers that add up to 10. Any order, any way.',
+  'snake-easy': 'Lots of small numbers, so tens are easy to find. Great for kids.',
+  'snake-medium': 'A few more big numbers to work around.',
+  'snake-hard': 'Big numbers come up as often as small ones. Plan your chains.',
 };
-const isSnake = () => st && st.diff === S.SNAKE;
+const isSnake = () => st && S.isSnake(st.diff);
 // the rules for the mode being played
 const G = () => (isSnake() ? S : R);
 const SNAKE_CHEERS = [
@@ -70,9 +79,14 @@ function store(now) {
   if (now) put();
   else saveTimer = setTimeout(put, 150);
 }
-// Medium opens after Easy; Hard and Deca Snake both open after Medium.
-const unlocked = (d) => d === 'easy' || (d === 'medium' ? save.prog.easy.done >= UNLOCK_AT : save.prog.medium.done >= UNLOCK_AT);
-const goalFor = (d, stage) => (d === S.SNAKE ? S.targetFor(stage) : R.targetFor(d, stage));
+// In each set, Medium opens after Easy and Hard after Medium. Deca Snake
+// itself is always open.
+const prevOf = (d) => {
+  const set = SETS[setOf(d)];
+  return set[set.indexOf(d) - 1] || null;
+};
+const unlocked = (d) => !prevOf(d) || save.prog[prevOf(d)].done >= UNLOCK_AT;
+const goalFor = (d, stage) => (S.isSnake(d) ? S.targetFor(stage, S.levelOf(d)) : R.targetFor(d, stage));
 
 // ---------- sound ----------
 const sound = new Sound({ base: 'sounds/' });
@@ -89,10 +103,20 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- home ----------
+let homeSet = 'pairs';
 function buildHome() {
   const cards = $('cards');
   cards.innerHTML = '';
-  for (const d of MODES) {
+  const snakeHome = homeSet === 'snake';
+  $('home').classList.toggle('snakeHome', snakeHome);
+  $('homeBack').classList.toggle('hidden', !snakeHome);
+  $('logoPairs').classList.toggle('hidden', snakeHome);
+  $('logoSnake').classList.toggle('hidden', !snakeHome);
+  $('homeTag').textContent = snakeHome
+    ? 'Drag through touching numbers that add up to 10'
+    : 'Tap two numbers that match or add up to 10';
+  $('snakeBtn').classList.toggle('hidden', snakeHome);
+  for (const d of SETS[homeSet]) {
     const p = save.prog[d];
     const r = save.rounds[d];
     const open = unlocked(d);
@@ -102,8 +126,7 @@ function buildHome() {
     const inRound = open && r && r.stage === p.stage && r.score > 0;
     let info = '';
     if (!open) {
-      const prev = d === 'medium' ? 'Easy' : 'Medium';
-      info = `<p class="won">Win ${UNLOCK_AT} ${prev} stages to open</p>`;
+      info = `<p class="won">Win ${UNLOCK_AT} ${NAMES[prevOf(d)]} stages to open</p>`;
     } else if (inRound) {
       info = `<div class="prog"><i style="width:${Math.min(100, (r.score / r.target) * 100)}%"></i></div><p class="won">${r.score} of ${r.target} points</p>`;
     } else {
@@ -120,14 +143,14 @@ function buildHome() {
       </div>`;
     el.querySelector('.go').addEventListener('click', () => {
       if (!open) {
-        toast(`Win ${UNLOCK_AT} ${d === 'medium' ? 'Easy' : 'Medium'} stages to open ${NAMES[d]}`, true);
+        toast(`Win ${UNLOCK_AT} ${NAMES[prevOf(d)]} stages to open ${NAMES[d]}`, true);
         return;
       }
       startGame(d);
     });
     cards.appendChild(el);
   }
-  $('dots').innerHTML = MODES.map(() => '<i></i>').join('');
+  $('dots').innerHTML = SETS[homeSet].map(() => '<i></i>').join('');
   updateDots();
 }
 function updateDots() {
@@ -142,9 +165,11 @@ function showHome() {
   flush();
   $('game').classList.add('hidden');
   $('home').classList.remove('hidden');
+  homeSet = setOf(diff);
   buildHome();
-  // land on the level played last
-  const k = Math.max(0, MODES.indexOf(diff));
+  landOn(Math.max(0, SETS[homeSet].indexOf(diff)));
+}
+function landOn(k) {
   window.requestAnimationFrame(() => {
     const cards = $('cards');
     const w = cards.firstElementChild.offsetWidth + 16;
@@ -171,28 +196,38 @@ let C = 40; // cell size in px
 const board = $('board');
 const wrap = $('boardWrap');
 
+function switchHome(set) {
+  homeSet = set;
+  buildHome();
+  // land on the furthest level that is open
+  const open = SETS[set].filter(unlocked);
+  landOn(SETS[set].indexOf(open[open.length - 1]));
+}
+$('snakeBtn').addEventListener('click', () => switchHome('snake'));
+$('homeBack').addEventListener('click', () => switchHome('pairs'));
+
 function startGame(d, fresh) {
   diff = d;
   const p = save.prog[d];
   const r = save.rounds[d];
   const seed = (Math.random() * 4294967295) >>> 0;
-  const rules = d === S.SNAKE ? S : R;
+  const rules = S.isSnake(d) ? S : R;
   if (!fresh && r && r.stage === p.stage && !rules.won(r)) st = r;
   else {
-    st = d === S.SNAKE ? S.newRound(p.stage, seed) : R.newRound(d, p.stage, seed);
+    st = S.isSnake(d) ? S.newRound(p.stage, seed, S.levelOf(d)) : R.newRound(d, p.stage, seed);
     save.rounds[d] = st;
   }
-  $('game').classList.toggle('snake', d === S.SNAKE);
+  $('game').classList.toggle('snake', S.isSnake(d));
   $('home').classList.add('hidden');
   $('game').classList.remove('hidden');
-  sound.setTrack(trackFor(st.stage + MODES.indexOf(d)));
+  sound.setTrack(trackFor(st.stage + SETS[setOf(d)].indexOf(d)));
   clearBoard();
   layout();
   sync({ fall: st.cells.map((c) => c.id) });
   wrap.scrollTop = 0;
   hud();
   store();
-  if (d === S.SNAKE ? !save.seenSnakeHow : !save.seenHow) openHow();
+  if (S.isSnake(d) ? !save.seenSnakeHow : !save.seenHow) openHow();
   setTimeout(afterMove, 700);
 }
 
@@ -301,7 +336,7 @@ function hud() {
         : close
           ? `Only ${left} more ${noun} to win!`
           : `${left} more ${noun} to win`;
-  $('diffName').textContent = NAMES[st.diff];
+  $('diffName').textContent = fullName(st.diff);
   $('stageName').textContent = 'Stage ' + st.stage;
   $('plusBadge').textContent = st.plus;
   $('plusBtn').classList.toggle('empty', st.plus <= 0);
@@ -900,13 +935,13 @@ function winStage() {
   setStuckUI(false);
   const d = st.diff;
   const p = save.prog[d];
-  const wasOpen = { medium: unlocked('medium'), hard: unlocked('hard') };
+  const wasOpen = new Set(MODES.filter(unlocked));
   p.done = Math.max(p.done, st.stage);
   p.stage = st.stage + 1;
   save.rounds[d] = null;
   let unlock = '';
-  if (!wasOpen.medium && unlocked('medium')) unlock = 'Medium is now open!';
-  if (!wasOpen.hard && unlocked('hard')) unlock = 'Hard and Deca Snake are now open!';
+  const opened = MODES.find((m) => !wasOpen.has(m) && unlocked(m));
+  if (opened) unlock = `${fullName(opened)} is now open!`;
   store(true);
   $('winTitle').textContent = `Stage ${st.stage} done!`;
   $('winLine').textContent = `${PRAISE[Math.floor(Math.random() * PRAISE.length)]} ${st.score} points.`;

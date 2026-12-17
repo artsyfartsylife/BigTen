@@ -41,3 +41,16 @@ assert.equal(S.addNumbers(s2), null);
 // fresh rounds always have a chain
 for (let seed = 1; seed < 60; seed++) assert.ok(S.hasChain(S.newRound(1, seed).cells), 'start has a chain ' + seed);
 console.log('snake ok');
+
+// three snake levels, each with its own goal and number mix
+assert.equal(S.newRound(1, 5, 'easy').diff, 'snake-easy');
+assert.equal(S.levelOf('snake-hard'), 'hard');
+assert.equal(S.targetFor(1, 'easy'), 1100);
+assert.equal(S.targetFor(1, 'medium'), 1150);
+assert.equal(S.targetFor(1, 'hard'), 1100);
+assert.equal(S.targetFor(99, 'medium'), 1200);
+{
+  const mean = (lv) => { let t = 0; const st = S.newRound(1, 77, lv); for (let i = 0; i < 6; i++) S.addNumbers(st); for (const c of st.cells) t += c.v; return t / st.cells.length; };
+  assert.ok(mean('easy') < mean('medium') && mean('medium') < mean('hard'), 'harder levels bring bigger numbers');
+}
+console.log('snake levels ok');

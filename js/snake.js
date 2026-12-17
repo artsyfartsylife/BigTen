@@ -11,19 +11,32 @@ export const CHAIN_BASE = 10; // a chain of two numbers
 export const CHAIN_EXTRA = 5; // each number past two
 export const LONG_CHAIN = 4; // numbers in a chain that gets a cheer
 
+// Deca Snake has its own Easy, Medium and Hard. Easier levels bring more
+// small numbers, so chains of 10 are easier to find.
+export const SNAKE_MODES = ['snake-easy', 'snake-medium', 'snake-hard'];
+export const LEVELS = {
+  easy: { weights: [0, 20, 19, 18, 15, 12, 6, 4, 3, 3], goal: 1100 },
+  medium: { weights: [0, 18, 17, 16, 14, 11, 8, 6, 5, 4], goal: 1150 },
+  hard: { weights: [0, 15, 14, 13, 12, 11, 10, 9, 8, 8], goal: 1100 },
+};
+export const isSnake = (d) => typeof d === 'string' && d.startsWith(SNAKE);
+export const levelOf = (d) => {
+  const l = isSnake(d) ? d.slice(SNAKE.length + 1) : '';
+  return LEVELS[l] ? l : 'medium';
+};
+
 // Points goal for a stage. Set so a stage takes all five Adds.
-export function targetFor(stage) {
+export function targetFor(stage, level = 'medium') {
   const s = Math.max(1, stage) - 1;
-  return Math.min(1150 + s * 5, 1200);
+  const g = LEVELS[level].goal;
+  return Math.min(g + s * 5, g + 50);
 }
 
-// Small numbers come up more, so most chains take three or four numbers.
-const WEIGHTS = [0, 18, 17, 16, 14, 11, 8, 6, 5, 4];
-const TOTAL = WEIGHTS.reduce((a, b) => a + b, 0);
-export function digit(r) {
-  let x = r() * TOTAL;
+export function digit(r, level = 'medium') {
+  const w = LEVELS[level].weights;
+  let x = r() * (w.reduce((a, b) => a + b, 0));
   for (let d = 1; d <= 9; d++) {
-    x -= WEIGHTS[d];
+    x -= w[d];
     if (x < 0) return d;
   }
   return 1;
@@ -129,19 +142,19 @@ export const hintChain = (cells) => findChain(cells, { budget: 200000 });
 
 // ---- a round ---------------------------------------------------------------
 
-export function newRound(stage, seed) {
+export function newRound(stage, seed, level = 'medium') {
   const r = rng(seed);
   return {
-    diff: SNAKE,
+    diff: SNAKE + '-' + level,
     stage,
     seed,
     draws: 0,
-    cells: Array.from({ length: START_ROWS * COLS }, () => cell(digit(r), 0)),
+    cells: Array.from({ length: START_ROWS * COLS }, () => cell(digit(r, level), 0)),
     sets: 0,
     plus: PLUS_SETS,
     shuffles: SHUFFLES,
     score: 0,
-    target: targetFor(stage),
+    target: targetFor(stage, level),
     matches: 0,
   };
 }
@@ -166,7 +179,7 @@ export function play(st, chain) {
     pts += BOARD_POINTS;
     refill = true;
     const r = roundRng(st);
-    st.cells = Array.from({ length: START_ROWS * COLS }, () => cell(digit(r), st.sets));
+    st.cells = Array.from({ length: START_ROWS * COLS }, () => cell(digit(r, levelOf(st.diff)), st.sets));
   }
   st.score += pts;
   return { ok: true, ids, points: pts, matchPoints: mp, refill, long: chain.length >= LONG_CHAIN };
@@ -177,7 +190,7 @@ export function addNumbers(st) {
   st.plus--;
   st.sets++;
   const r = roundRng(st);
-  const add = Array.from({ length: addCountFor(st.sets) }, () => cell(digit(r), st.sets));
+  const add = Array.from({ length: addCountFor(st.sets) }, () => cell(digit(r, levelOf(st.diff)), st.sets));
   st.cells = st.cells.concat(add);
   return add;
 }
