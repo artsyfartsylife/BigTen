@@ -44,31 +44,31 @@ assert.equal(st.score, 0);
 $('hintBtn').click();
 assert.equal(document.querySelectorAll('.cell.hint').length, 2, 'hint glows two');
 let guard = 0;
-while (!g.R.won(g.st) && guard++ < 400) {
+while (!g.R.won(g.st) && guard++ < 1500) {
   st = g.st;
   const p = g.R.hintPair(st.cells);
   if (!p) { $('plusBtn').click(); if (g.R.stuck(st)) { $('shuffleBtn').click(); } await sleep(5); continue; }
   g.tapCell(st.cells[p[0]].id);
   g.tapCell(st.cells[p[1]].id);
   // dom matches state
-  const live = st.cells.map((c) => c.id);
-  for (const id of live) assert.ok(g.els.get(id), 'element for each cell');
+  // (after a row clears the screen catches up 0.4s later)
+  if (g.st.cells.some((c) => !g.els.get(c.id))) await sleep(450);
+  for (const c of g.st.cells) assert.ok(g.els.get(c.id), 'element for each cell');
 }
 assert.ok(g.R.won(g.st), 'reached the goal');
-await sleep(900);
+await sleep(2000);
 assert.equal($('winCard').classList.contains('hidden'), false, 'win card');
 const saved = JSON.parse(localStorage.getItem('bigten:v1'));
 assert.equal(saved.prog.easy.done, 1);
 $('winCard').click();
 assert.equal(g.st.stage, 2, 'next stage');
-// plus adds the numbers left in order, shuffle closes gaps
+// plus drops 3 new rows, shuffle closes gaps
 st = g.st;
-const before = st.cells.filter((c) => !c.gone).map((c) => c.v);
 const n0 = st.cells.length;
 $('plusBtn').click();
 assert.equal(st.plus, 4);
-assert.deepEqual(st.cells.slice(n0).map((c) => c.v), before);
-assert.ok(document.querySelectorAll('.cell.s1').length === before.length, 'new set has its own color');
+assert.equal(st.cells.length - n0, g.R.ADD_COUNT);
+assert.ok(document.querySelectorAll('.cell.s1').length === g.R.ADD_COUNT, 'new set has its own color');
 $('shuffleBtn').click();
 assert.equal(st.shuffles, 2, 'first tap only arms when pairs exist');
 $('shuffleBtn').click();

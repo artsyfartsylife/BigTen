@@ -32,8 +32,8 @@ for (let t = 0; t < 300; t++) {
 const st = R.newRound('medium', 1, 42);
 const before = st.cells.length;
 const add = R.addNumbers(st);
-assert.equal(add.length, before);
-assert.deepEqual(add.map((x) => x.v), st.cells.slice(0, before).map((x) => x.v));
+assert.equal(add.length, R.ADD_COUNT);
+assert.equal(st.cells.length, before + R.ADD_COUNT);
 assert.equal(st.plus, R.PLUS_SETS - 1);
 for (let i = 0; i < 9; i++) st.cells[i].gone = true;
 st.cells[9].gone = false;
@@ -48,10 +48,21 @@ const live = R.liveCount(st.cells);
 assert.ok(R.shuffle(st));
 assert.equal(st.cells.length, live, 'shuffle closes every gap');
 assert.equal(st.shuffles, 1);
-// easy start is all side by side pairs
-for (let s = 1; s < 50; s++) {
-  const e = R.newRound('easy', 1, s);
-  for (let i = 0; i < 36; i += 2) assert.ok(R.fits(e.cells[i].v, e.cells[i + 1].v));
+// boards lean on pairs that add up to 10, and Easy always has some open
+for (const d of R.DIFFS) {
+  let ten = 0, same = 0;
+  for (let s = 1; s < 80; s++) {
+    const e = R.newRound(d, 1, s);
+    for (let k = 0; k < 5; k++) R.addNumbers(e);
+    const vals = e.cells.map((c) => c.v);
+    const ps = R.allPairs(e.cells);
+    for (const [a, b] of ps) vals[a] + vals[b] === 10 ? ten++ : same++;
+    if (d === 'easy') assert.ok(R.allPairs(R.newRound(d, 1, s).cells).filter(([a, b]) => vals[a] + vals[b] === 10).length >= 8, 'easy open tens ' + s);
+    // no long runs of one repeating pattern
+    const str = vals.join('');
+    assert.ok(!/(\d{6})\1\1/.test(str), 'repeating pattern ' + d + ' ' + s);
+  }
+  assert.ok(ten > same * 2, d + ' tens ' + ten + ' vs same ' + same);
 }
 // hard has fewer open pairs than medium
 let mh = 0, hh = 0;

@@ -11,20 +11,24 @@
 export const COLS = 9;
 export const PLUS_SETS = 5;
 export const SHUFFLES = 2;
-export const BASE_POINTS = 10; // one match
-export const SKIP_POINTS = 5; // each cleared cell jumped over
-export const MAX_SKIP_BONUS = 40;
-export const ROW_POINTS = 20; // each cleared row
-export const BOARD_POINTS = 50; // whole board cleared
+export const BASE_POINTS = 10; // a pair that adds up to 10
+export const SAME_POINTS = 5; // a pair of the same number (5 and 5 adds to 10)
+export const SKIP_POINTS = 2; // each cleared cell jumped over
+export const MAX_SKIP_BONUS = 10;
+export const ROW_POINTS = 10; // each cleared row
+export const BOARD_POINTS = 30; // whole board cleared
+export const START_COUNT = 36; // numbers on a new board (4 rows)
+export const ADD_COUNT = 27; // numbers each Add brings in (3 rows)
 
 export const DIFFS = ['easy', 'medium', 'hard'];
 
 // Points goal for a stage. Starts gentle and climbs a little each stage.
 export function targetFor(diff, stage) {
   const s = Math.max(1, stage) - 1;
-  if (diff === 'easy') return Math.min(200 + s * 10, 400);
-  if (diff === 'medium') return Math.min(350 + s * 15, 650);
-  return Math.min(500 + s * 20, 800);
+  // Set so a stage takes all five Adds and most of the numbers cleared.
+  if (diff === 'easy') return Math.min(850 + s * 5, 900);
+  if (diff === 'medium') return Math.min(900 + s * 5, 950);
+  return Math.min(920 + s * 5, 970);
 }
 
 // ---- random numbers (seeded so a board can be rebuilt and tested) ----------
@@ -92,8 +96,9 @@ export function check(cells, a, b) {
   return { ok: false, reason: 'blocked', path: shown };
 }
 
-export function pointsFor(res) {
-  return BASE_POINTS + Math.min(res.skipped * SKIP_POINTS, MAX_SKIP_BONUS);
+export function pointsFor(res, a, b) {
+  const base = a != null && b != null && a + b !== 10 ? SAME_POINTS : BASE_POINTS;
+  return base + Math.min(res.skipped * SKIP_POINTS, MAX_SKIP_BONUS);
 }
 
 // A long stretch gets a cheer.
@@ -181,56 +186,97 @@ export function setIdBase(n) {
 }
 export const cell = (v, set = 0) => ({ id: nextId++, v, set, gone: false });
 
-const digit = (r) => 1 + Math.floor(r() * 9);
-const partner = (v, r) => (v === 5 || r() < 0.35 ? v : 10 - v);
-
-// Easy: numbers come in ready-made pairs side by side, so a pair is always
-// right next to you. Medium: some pairs side by side, the rest mixed.
-// Hard: mixed, with only a handful of pairs open at the start.
-export function startValues(diff, r) {
-  if (diff === 'easy') {
-    const out = [];
-    while (out.length < 36) {
-      const a = digit(r);
-      out.push(a, partner(a, r));
-    }
-    return out;
-  }
-  if (diff === 'medium') {
-    for (let tries = 0; ; tries++) {
-      const out = [];
-      while (out.length < 36) {
-        const a = digit(r);
-        if (r() < 0.4) out.push(a, partner(a, r));
-        else out.push(a);
-      }
-      const vals = out.slice(0, 36);
-      const n = allPairs(vals.map((v) => ({ v, gone: false }))).length;
-      if ((n >= 9 && n <= 16) || tries > 200) return vals;
-    }
-  }
-  for (let tries = 0; ; tries++) {
-    const vals = [];
-    while (vals.length < 36) {
-      const a = digit(r);
-      if (a === 5 && r() < 0.6) continue;
-      vals.push(a);
-    }
-    const n = allPairs(vals.map((v) => ({ v, gone: false }))).length;
-    if ((n >= 5 && n <= 9) || tries > 400) return vals;
+// Digits 1 to 9, with 5 rarer (5 and 5 is the only same-number pair that
+// also adds up to 10, so lots of 5s make the board too easy).
+function digit(r) {
+  for (;;) {
+    const d = 1 + Math.floor(r() * 9);
+    if (d !== 5 || r() < 0.4) return d;
   }
 }
 
+// How each level mixes its numbers.
+//   pairs: share of numbers that come in ready-made pairs side by side or
+//          one above the other
+//   ten:   share of those pairs that add up to 10 (the rest are the same number)
+//   loose: numbers placed on their own try not to match the number before or
+//          above them (same number always; adding to 10 too on Hard)
+const MIX = {
+  easy: { pairs: 0.62, ten: 0.97, down: 0.15 },
+  medium: { pairs: 0.34, ten: 0.94, down: 0.35 },
+  hard: { pairs: 0.12, ten: 0.9, down: 0.45 },
+};
+
+// Make n new numbers for the bottom of the board. `prefix` is the numbers
+// already at the end of the board (0 for cleared), starting at the left edge
+// of a row, so new numbers line up with them and don't make easy
+// same-number pairs against them.
+export function makeBatch(diff, n, r, prefix = []) {
+  const m = MIX[diff] || MIX.medium;
+  const k = prefix.length;
+  const out = prefix.concat(new Array(n).fill(-1)); // -1 = still to fill
+  const free = (j) => j < out.length && out[j] === -1;
+  const pairVal = (a) => (a === 5 ? 5 : r() < m.ten ? 10 - a : a);
+  const pStart = m.pairs / (2 - m.pairs); // chance a slot starts a pair
+  for (let i = k; i < out.length; i++) {
+    if (!free(i)) continue;
+    if (r() < pStart) {
+      const a = digit(r);
+      const below = i + COLS;
+      const side = i + 1 < out.length && (i + 1) % COLS !== 0 ? i + 1 : -1;
+      const wantDown = r() < m.down;
+      const j = wantDown && free(below) ? below : side >= 0 && free(side) ? side : free(below) ? below : -1;
+      if (j >= 0) {
+        out[i] = a;
+        out[j] = pairVal(a);
+        continue;
+      }
+    }
+    let v = 0;
+    for (let t = 0; t < 12; t++) {
+      v = digit(r);
+      const l = i % COLS ? out[i - 1] : i > 0 ? out[i - 1] : 0;
+      const u = i >= COLS ? out[i - COLS] : 0;
+      const bad = (x) => x > 0 && (x === v || (diff === 'hard' && x + v === 10));
+      // also keep the same number off the diagonals next to it
+      const dl = i >= COLS && i % COLS ? out[i - COLS - 1] : 0;
+      const dr = i >= COLS && (i + 1) % COLS ? out[i - COLS + 1] : 0;
+      if (diff !== 'easy' && (dl === v || dr === v) && t < 8) continue;
+      if (!bad(l) && !bad(u)) break;
+    }
+    out[i] = v;
+  }
+  return out.slice(k);
+}
+
+const countPairs = (vals) => allPairs(vals.map((v) => ({ v, gone: false }))).length;
+const tenPairs = (vals) =>
+  allPairs(vals.map((v) => ({ v, gone: false }))).filter(([a, b]) => vals[a] + vals[b] === 10).length;
+
+// A new board: made the same way as an Add, checked so there are enough
+// pairs that add up to 10 to get going.
+export function startValues(diff, r) {
+  const need = diff === 'easy' ? 10 : diff === 'medium' ? 6 : 3;
+  let best = null;
+  for (let t = 0; t < 60; t++) {
+    const v = makeBatch(diff, START_COUNT, r);
+    if (tenPairs(v) >= need) return v;
+    if (!best || tenPairs(v) > tenPairs(best)) best = v;
+  }
+  return best;
+}
+
 // Shuffle: take the numbers left, close up every gap (so thin rows go away),
-// and mix them into a new order with plenty of pairs. Easy puts them back in
-// side-by-side pairs where it can.
+// and mix them into a new order with pairs to find. Easy puts them back in
+// side-by-side pairs where it can, choosing pairs that add up to 10 first.
 export function shuffleValues(vals, diff, r) {
   if (diff === 'easy') {
     const left = vals.slice();
     const out = [];
     while (left.length) {
       const a = left.splice(Math.floor(r() * left.length), 1)[0];
-      let k = left.findIndex((b) => fits(a, b));
+      let k = left.findIndex((b) => a + b === 10);
+      if (k < 0) k = left.findIndex((b) => fits(a, b));
       out.push(a);
       if (k >= 0) out.push(left.splice(k, 1)[0]);
     }
@@ -245,7 +291,7 @@ export function shuffleValues(vals, diff, r) {
       const j = Math.floor(r() * (i + 1));
       [p[i], p[j]] = [p[j], p[i]];
     }
-    const n = allPairs(p.map((v) => ({ v, gone: false }))).length;
+    const n = tenPairs(p) * 2 + countPairs(p);
     if (n > bestN) {
       bestN = n;
       best = p;
@@ -286,7 +332,8 @@ export function play(st, a, b) {
   if (!res.ok) return res;
   st.cells[a].gone = true;
   st.cells[b].gone = true;
-  let pts = pointsFor(res);
+  const mp = pointsFor(res, st.cells[a].v, st.cells[b].v);
+  let pts = mp;
   st.matches++;
   const rows = clearedRows(st.cells);
   const rowIds = rows.map((rw) => st.cells.slice(rw * COLS, (rw + 1) * COLS).map((c) => c.id));
@@ -297,22 +344,23 @@ export function play(st, a, b) {
     pts += BOARD_POINTS;
     refill = true;
     const r = roundRng(st);
-    st.cells = startValues(st.diff, r).map((v) => cell(v, 0));
-    st.sets = 0;
+    st.cells = startValues(st.diff, r).map((v) => cell(v, st.sets));
   }
   st.score += pts;
-  return { ...res, ok: true, points: pts, matchPoints: pointsFor(res), rows, rowIds, refill, long: isLong(res) };
+  return { ...res, ok: true, points: pts, matchPoints: mp, rows, rowIds, refill, long: isLong(res) };
 }
 
-// The plus button: copy every number still on the board, in order, onto the
-// end. Returns the new cells.
+// The plus button: a fresh batch of mixed numbers drops onto the end of the
+// board, heavy on pairs that add up to 10. Returns the new cells.
 export function addNumbers(st) {
   if (st.plus <= 0) return null;
-  const live = st.cells.filter((c) => !c.gone);
-  if (!live.length) return null;
   st.plus--;
   st.sets++;
-  const add = live.map((c) => cell(c.v, st.sets));
+  const L = st.cells.length;
+  const back = Math.min(L, COLS + (L % COLS));
+  const prefix = st.cells.slice(L - back).map((c) => (c.gone ? 0 : c.v));
+  const vals = makeBatch(st.diff, ADD_COUNT, roundRng(st), prefix);
+  const add = vals.map((v) => cell(v, st.sets));
   st.cells = st.cells.concat(add);
   return add;
 }

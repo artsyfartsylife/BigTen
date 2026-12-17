@@ -7,8 +7,8 @@ const $ = (id) => document.getElementById(id);
 const KEY = 'bigten:v1';
 const NAMES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const SUBS = {
-  easy: 'Quick, easy pairs side by side. Great for kids.',
-  medium: 'Pairs are mixed in. A little more looking.',
+  easy: 'Lots of pairs that make 10, close together. Great for kids.',
+  medium: 'Pairs spread out more. A little more looking.',
   hard: 'Fewer pairs to start. Use your adds well.',
 };
 const UNLOCK_AT = 3; // stages to win before the next level opens
@@ -33,6 +33,11 @@ function load() {
   s.sound = s.sound !== false;
   s.prog = s.prog || {};
   s.rounds = s.rounds || {};
+  // rounds saved before the new number mix and goals start fresh
+  if (s.rv !== 2) {
+    s.rounds = {};
+    s.rv = 2;
+  }
   for (const d of R.DIFFS) s.prog[d] = s.prog[d] || { stage: 1, done: 0 };
   let maxId = 1;
   for (const d of R.DIFFS) {
