@@ -1,0 +1,93 @@
+// Runs main.js in a fake page (jsdom) and plays through the real UI code.
+// Needs jsdom: JSDOM_FROM=/path/with/node_modules/x.js node test/ui.smoke.mjs
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+const require = createRequire(process.env.JSDOM_FROM || import.meta.url);
+const { JSDOM } = require('jsdom');
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/, '');
+const dom = new JSDOM(html, { url: 'https://example.test/BigTen/', pretendToBeVisual: true });
+const w = dom.window;
+Object.defineProperty(w.HTMLElement.prototype, 'clientWidth', { get() { return 374; } });
+Object.defineProperty(w.HTMLElement.prototype, 'clientHeight', { get() { return 560; } });
+Object.defineProperty(w.HTMLElement.prototype, 'offsetWidth', { get() { return 300; } });
+w.HTMLElement.prototype.animate = function () { return { cancel() {}, set onfinish(f) {} }; };
+w.HTMLElement.prototype.scrollTo = function (o) { this.scrollTop = o.top; };
+for (const k of ['window', 'document', 'localStorage', 'navigator', 'HTMLElement']) {
+  try { globalThis[k] = w[k]; } catch (e) { Object.defineProperty(globalThis, k, { value: w[k], configurable: true }); }
+}
+globalThis.fetch = () => Promise.reject(new Error('no net'));
+const errors = [];
+w.addEventListener('error', (e) => errors.push(e.message));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+await import('../js/main.js');
+const g = w.__bigten;
+const $ = (id) => document.getElementById(id);
+assert.equal(document.querySelectorAll('.dcard').length, 3);
+assert.ok(document.querySelectorAll('.dcard.locked').length === 2, 'medium and hard locked');
+document.querySelector('.dcard.easy .go').click();
+assert.equal($('how').classList.contains('hidden'), false, 'how to play shows first time');
+$('howClose').click();
+let st = g.st;
+assert.equal(st.diff, 'easy');
+assert.equal(document.querySelectorAll('.cell').length, 36);
+// wrong pick: find two cells that don't fit
+const cells = st.cells;
+let bad = null;
+for (let a = 0; a < cells.length && !bad; a++) for (let b = a + 1; b < cells.length; b++) if (!g.R.check(cells, a, b).ok) { bad = [a, b]; break; }
+g.tapCell(cells[bad[0]].id);
+assert.ok(g.els.get(cells[bad[0]].id).classList.contains('sel'));
+g.tapCell(cells[bad[1]].id);
+assert.ok(g.els.get(cells[bad[0]].id).classList.contains('bad'), 'wrong pick turns red');
+assert.equal(st.score, 0);
+// play matches with hints until the goal
+$('hintBtn').click();
+assert.equal(document.querySelectorAll('.cell.hint').length, 2, 'hint glows two');
+let guard = 0;
+while (!g.R.won(g.st) && guard++ < 400) {
+  st = g.st;
+  const p = g.R.hintPair(st.cells);
+  if (!p) { $('plusBtn').click(); if (g.R.stuck(st)) { $('shuffleBtn').click(); } await sleep(5); continue; }
+  g.tapCell(st.cells[p[0]].id);
+  g.tapCell(st.cells[p[1]].id);
+  // dom matches state
+  const live = st.cells.map((c) => c.id);
+  for (const id of live) assert.ok(g.els.get(id), 'element for each cell');
+}
+assert.ok(g.R.won(g.st), 'reached the goal');
+await sleep(900);
+assert.equal($('winCard').classList.contains('hidden'), false, 'win card');
+const saved = JSON.parse(localStorage.getItem('bigten:v1'));
+assert.equal(saved.prog.easy.done, 1);
+$('winCard').click();
+assert.equal(g.st.stage, 2, 'next stage');
+// plus adds the numbers left in order, shuffle closes gaps
+st = g.st;
+const before = st.cells.filter((c) => !c.gone).map((c) => c.v);
+const n0 = st.cells.length;
+$('plusBtn').click();
+assert.equal(st.plus, 4);
+assert.deepEqual(st.cells.slice(n0).map((c) => c.v), before);
+assert.ok(document.querySelectorAll('.cell.s1').length === before.length, 'new set has its own color');
+$('shuffleBtn').click();
+assert.equal(st.shuffles, 2, 'first tap only arms when pairs exist');
+$('shuffleBtn').click();
+assert.equal(g.st.shuffles, 1);
+await sleep(300);
+assert.equal(document.querySelectorAll('.cell').length, g.st.cells.length);
+// stuck board: plus pulses
+st = g.st;
+st.cells = [1, 2, 4, 1, 2, 4].map((v) => g.R.cell(v));
+g.sync();
+g.tapCell(st.cells[0].id); g.tapCell(st.cells[0].id);
+// trigger afterMove through hint (no pair)
+$('hintBtn').click();
+assert.ok($('plusBtn').classList.contains('pulse'), 'plus pulses when stuck');
+assert.equal($('bubble').classList.contains('hidden'), false, 'no-match note shows');
+// unlock medium after 3 easy stages
+saved.prog.easy.done = 3;
+localStorage.setItem('bigten:v1', JSON.stringify(saved));
+$('back').click();
+assert.ok(errors.length === 0, errors.join('\n'));
+console.log('ui ok');
+process.exit(0);
