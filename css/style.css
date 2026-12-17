@@ -271,3 +271,27 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .m-diag { grid-template-columns: repeat(3, 26px); }
 .m-wrap { grid-template-columns: repeat(3, 26px); }
 .confetti { position: fixed; z-index: 60; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; top: -20px; }
+
+/* ---------- Deca Snake ---------- */
+.dcard.snake .art { background: linear-gradient(150deg, #ffb14d, #e2553b); }
+.snake .cell { touch-action: none; }
+.cell.link { background: var(--soft); box-shadow: inset 0 0 0 2px var(--blue); font-weight: 600; color: var(--blue2) !important; z-index: 2; }
+.cell.link.over { background: #fde2e2; box-shadow: inset 0 0 0 2px var(--red); color: var(--red) !important; }
+.cell.link.ten { background: #d9f5e7; box-shadow: inset 0 0 0 2px #1fa37a; color: #128a63 !important; }
+.cell.boom { background: rgba(255, 214, 102, .55); }
+.cell.boom .n { animation: boom .42s ease forwards; }
+@keyframes boom { 35% { transform: scale(1.55); } 100% { transform: scale(0); opacity: 0; } }
+.chainLine { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+.chainLine polyline { fill: none; stroke: rgba(47, 127, 224, .3); stroke-width: calc(var(--c) * .34); stroke-linecap: round; stroke-linejoin: round; }
+.chainLine.over polyline { stroke: rgba(229, 72, 77, .32); }
+.chainLine.ten polyline { stroke: rgba(31, 163, 122, .34); }
+.spark { position: absolute; width: 8px; height: 8px; border-radius: 50%; z-index: 6; pointer-events: none; }
+.goal { position: relative; }
+.sumChip {
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 12; background: #263247; color: #fff;
+  padding: 4px 14px; border-radius: 14px; font-weight: 700; font-size: 17px; pointer-events: none; white-space: nowrap;
+}
+.sumChip.over { background: var(--red); }
+.sumChip.ten { background: #1fa37a; }
+.rules.one { grid-template-columns: 1fr; }
+.m-snake { grid-template-columns: repeat(3, 26px); }

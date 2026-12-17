@@ -23,8 +23,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 await import('../js/main.js');
 const g = w.__bigten;
 const $ = (id) => document.getElementById(id);
-assert.equal(document.querySelectorAll('.dcard').length, 3);
-assert.ok(document.querySelectorAll('.dcard.locked').length === 2, 'medium and hard locked');
+assert.equal(document.querySelectorAll('.dcard').length, 4);
+assert.ok(document.querySelectorAll('.dcard.locked').length === 3, 'medium, hard and snake locked');
 document.querySelector('.dcard.easy .go').click();
 assert.equal($('how').classList.contains('hidden'), false, 'how to play shows first time');
 $('howClose').click();
@@ -88,6 +88,31 @@ assert.equal($('bubble').classList.contains('hidden'), false, 'no-match note sho
 saved.prog.easy.done = 3;
 localStorage.setItem('bigten:v1', JSON.stringify(saved));
 $('back').click();
+// Deca Snake: locked until 3 Medium wins, then a chain clears and the rest slide in
+{
+  const card = () => document.querySelector('.dcard.snake');
+  assert.ok(card(), 'snake card on home');
+  assert.ok(card().classList.contains('locked'), 'snake starts locked');
+  g.save.prog.medium.done = 3;
+  g.save.seenSnakeHow = true;
+  g.startGame('snake', true);
+  const ss = g.st;
+  assert.equal(ss.diff, 'snake');
+  assert.ok(document.getElementById('game').classList.contains('snake'));
+  assert.equal(document.querySelectorAll('.cell').length, ss.cells.length);
+  const path = g.S.hintChain(ss.cells);
+  assert.ok(path, 'snake start has a chain');
+  const n0 = ss.cells.length;
+  g.snakeClear(path);
+  assert.equal(ss.cells.length, n0 - path.length);
+  assert.ok(ss.score >= 10);
+  await sleep(60 * path.length + 1000);
+  assert.equal(document.querySelectorAll('.cell').length, ss.cells.length, 'board synced after burst');
+  $('plusBtn').click();
+  assert.equal(ss.cells.length, n0 - path.length + g.R.addCountFor(1));
+  $('hintBtn').click();
+  assert.ok(errors.length === 0, errors.join('\n'));
+}
 assert.ok(errors.length === 0, errors.join('\n'));
 console.log('ui ok');
 process.exit(0);
