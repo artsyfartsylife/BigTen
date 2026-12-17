@@ -1,33 +1,45 @@
-// Deca Snake: scores a practice player reaches, by shuffles used, and how
-// often a stage is won before the last Add.
+// Deca Snake: points a practice player reaches on a full board, and how
+// often they clear it. node tools/simsnake.mjs 100 medium
 import * as S from '../js/snake.js';
-import { rng } from '../js/rules.js';
-const runs = +process.argv[2] || 200;
+import { rng, COLS } from '../js/rules.js';
+const runs = +process.argv[2] || 100;
 const LV = process.argv[3] || 'medium';
 const q = (a, p) => a.slice().sort((x, y) => x - y)[Math.floor(p * (a.length - 1))];
-for (const [name, hintShare] of [['careful', 0.3], ['casual', 0.8]]) {
-  const c0 = [], c2 = [], lens = [], b5 = [], early = [];
+// how many numbers would have no live neighbour after this chain
+function lonely(cells, chain) {
+  const gone = new Set(chain);
+  let n = 0;
+  const near = new Set();
+  for (const i of chain) for (const d of [-COLS - 1, -COLS, -COLS + 1, -1, 1, COLS - 1, COLS, COLS + 1]) { const j = i + d; if (S.live(cells, j) && !gone.has(j) && S.touching(i, j)) near.add(j); }
+  for (const j of near) {
+    let ok = false;
+    for (const d of [-COLS - 1, -COLS, -COLS + 1, -1, 1, COLS - 1, COLS, COLS + 1]) { const k = j + d; if (S.live(cells, k) && !gone.has(k) && S.touching(j, k)) { ok = true; break; } }
+    if (!ok) n++;
+  }
+  return n;
+}
+for (const name of ['careful', 'casual']) {
+  const pts = [], leftArr = [], full = [], s0 = [];
   for (let s = 1; s <= runs; s++) {
-    const st = S.newRound(1, s * 9973, LV); const target = st.target; st.target = 1e9;
-    const r = rng(s); let k0 = 0, before5 = 0, won5 = 0;
-    for (let step = 0; step < 4000; step++) {
+    const st = S.newRound(1, s * 9973, LV); st.target = 1e9;
+    const r = rng(s); let firstStuck = 0;
+    for (let step = 0; step < 2000; step++) {
       let ch = null;
-      if (r() < hintShare) ch = S.hintChain(st.cells);
-      else {
-        for (let t = 0; t < 12 && !ch; t++) {
-          const all = S.chainsFrom(st.cells, Math.floor(r() * st.cells.length), 30);
-          if (all.length) ch = all[Math.floor(r() * all.length)];
-        }
+      if (name === 'careful') {
+        let best = null, bs = 1e9;
+        for (let i = 0; i < st.cells.length; i++) for (const c of S.chainsFrom(st.cells, i, 12)) { const sc = lonely(st.cells, c) * 10 - c.length; if (sc < bs) { bs = sc; best = c; } }
+        ch = best;
+      } else {
+        for (let t = 0; t < 15 && !ch; t++) { const all = S.chainsFrom(st.cells, Math.floor(r() * st.cells.length), 20); if (all.length) ch = all[Math.floor(r() * all.length)]; }
         if (!ch) ch = S.hintChain(st.cells);
       }
-      if (ch) { lens.push(ch.length); S.play(st, ch); continue; }
-      if (st.plus > 0) { if (st.plus === 1) before5 = st.score; S.addNumbers(st); continue; }
-      if (st.shuffles === 2) k0 = st.score;
-      if (st.shuffles > 0 && S.shuffle(st)) continue;
+      if (ch) { S.play(st, ch); if (st.cleared) break; continue; }
+      if (!firstStuck) firstStuck = st.score;
+      if (S.shuffle(st)) continue;
       break;
     }
-    c0.push(k0 || st.score); c2.push(st.score); b5.push(before5); if (before5 >= target) won5++; early.push(won5);
+    pts.push(st.score); leftArr.push(S.leftCount(st)); full.push(st.cleared ? 1 : 0); s0.push(firstStuck || st.score);
   }
   const f = (a) => `p10 ${q(a, .1)} p25 ${q(a, .25)} med ${q(a, .5)} p90 ${q(a, .9)}`;
-  console.log(name, '| before 5th add', f(b5), '| no shuffle', f(c0), '| 2 shuffles', f(c2), '| chain len med', q(lens, .5), 'p90', q(lens, .9), '| won before 5th add', (early.reduce((a, b) => a + b, 0) / runs).toFixed(2));
+  console.log(LV, name, '| points', f(pts), '| before 1st shuffle', f(s0), '| left', f(leftArr), '| full clear', (full.reduce((a, b) => a + b, 0) / runs).toFixed(2));
 }

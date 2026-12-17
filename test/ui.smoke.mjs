@@ -108,14 +108,34 @@ $('back').click();
   const path = g.S.hintChain(ss.cells);
   assert.ok(path, 'snake start has a chain');
   const n0 = ss.cells.length;
+  assert.equal(n0, g.S.ROWS * 9, 'snake board starts full');
+  const spots = path.slice();
   g.snakeClear(path);
-  assert.equal(ss.cells.length, n0 - path.length);
+  assert.equal(ss.cells.length, n0, 'cleared spots stay on the board, empty');
   assert.ok(ss.score >= 10);
   await sleep(60 * path.length + 1000);
-  assert.equal(document.querySelectorAll('.cell').length, ss.cells.length, 'board synced after burst');
-  $('plusBtn').click();
-  assert.equal(ss.cells.length, n0 - path.length + g.R.addCountFor(1));
+  assert.equal(document.querySelectorAll('.cell').length, n0 - path.length, 'cleared numbers are gone from the screen');
+  assert.ok(spots.every((i) => ss.cells[i].gone));
+  // Finish waits for the goal
+  assert.equal($('finishBtn').classList.contains('ready'), false);
+  $('finishBtn').click();
+  assert.equal(g.winOpen, false, 'cannot finish before the goal');
+  // shuffle closes the gaps
+  const sh = ss.shuffles;
+  $('shuffleBtn').click();
+  $('shuffleBtn').click();
+  assert.equal(ss.shuffles, sh - 1);
+  assert.equal(ss.cells.length, n0 - path.length);
+  await sleep(700);
+  assert.equal(document.querySelectorAll('.cell').length, ss.cells.length);
   $('hintBtn').click();
+  // reach the goal, then Finish passes the stage
+  ss.score = ss.target;
+  g.hud && g.hud();
+  $('finishBtn').click();
+  assert.equal(g.winOpen, true, 'Finish passes the stage once the goal is reached');
+  assert.equal(g.save.prog['snake-easy'].done, 1);
+  g.nextStage();
   // back to the snake levels, then back to BIG TEN
   $('back').click();
   assert.ok(document.querySelector('.dcard.snake-easy'), 'back lands on the snake levels');

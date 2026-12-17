@@ -314,3 +314,17 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .snakeBtn .sbText { display: flex; flex-direction: column; }
 .snakeBtn b { font-size: 22px; font-weight: 800; }
 .snakeBtn small { font-size: 14px; opacity: .9; margin-top: 2px; }
+
+/* Deca Snake: Finish takes the place of Add */
+#finishBtn { display: none; }
+.snake #plusBtn { display: none; }
+.snake #finishBtn { display: grid; color: #b3bccb; }
+.snake #finishBtn.ready { color: #fff; background: linear-gradient(160deg, #ffb347, #f0642f); box-shadow: 0 6px 18px rgba(240, 100, 47, .35); }
+.snake #finishBtn.ready .lbl { color: #e8632d; }
+.snake #finishBtn svg { stroke-width: 3; }
+.grandBanner { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 60; text-align: center;
+  background: linear-gradient(160deg, #ffb347, #f0642f); color: #fff; border-radius: 26px; padding: 22px 30px;
+  box-shadow: 0 16px 40px rgba(240, 100, 47, .45); animation: grandPop .6s cubic-bezier(.2, 1.4, .4, 1); pointer-events: none; }
+.grandBanner b { display: block; font-size: 30px; font-weight: 900; letter-spacing: .5px; }
+.grandBanner span { display: block; font-size: 18px; font-weight: 700; margin-top: 4px; }
+@keyframes grandPop { from { transform: translate(-50%, -50%) scale(.3); opacity: 0; } }

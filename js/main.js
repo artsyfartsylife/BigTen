@@ -60,7 +60,9 @@ function load() {
   for (const d of MODES) s.prog[d] = s.prog[d] || { stage: 1, done: 0 };
   let maxId = 1;
   for (const d of MODES) {
-    const r = s.rounds[d];
+    let r = s.rounds[d];
+    // Deca Snake rounds from before the full board start fresh
+    if (r && S.isSnake(d) && r.ver !== S.VER) r = s.rounds[d] = null;
     if (r && Array.isArray(r.cells)) for (const c of r.cells) maxId = Math.max(maxId, c.id + 1);
     else s.rounds[d] = null;
   }
@@ -212,7 +214,7 @@ function startGame(d, fresh) {
   const r = save.rounds[d];
   const seed = (Math.random() * 4294967295) >>> 0;
   const rules = S.isSnake(d) ? S : R;
-  if (!fresh && r && r.stage === p.stage && !rules.won(r)) st = r;
+  if (!fresh && r && r.stage === p.stage && !rules.won(r) && (!S.isSnake(d) || r.ver === S.VER)) st = r;
   else {
     st = S.isSnake(d) ? S.newRound(p.stage, seed, S.levelOf(d)) : R.newRound(d, p.stage, seed);
     save.rounds[d] = st;
@@ -250,11 +252,16 @@ const posOf = (i) => ({ x: (i % R.COLS) * C, y: Math.floor(i / R.COLS) * C });
 function layout() {
   const w = wrap.clientWidth - 6;
   C = Math.max(26, Math.min(60, Math.floor(w / R.COLS)));
+  if (isSnake()) C = Math.max(24, Math.min(C, Math.floor((wrap.clientHeight - 30) / S.ROWS)));
   board.style.setProperty('--c', C + 'px');
   document.documentElement.style.setProperty('--c', C + 'px');
   sizeBoard();
 }
 function sizeBoard() {
+  if (isSnake()) {
+    board.style.height = S.ROWS * C + 'px';
+    return;
+  }
   const rows = Math.ceil(st.cells.length / R.COLS);
   const fillRows = Math.ceil((wrap.clientHeight + 2) / C);
   board.style.height = Math.max(rows + 1, fillRows) * C + 'px';
@@ -279,7 +286,9 @@ function sync(opts = {}) {
   const fall = new Set(opts.fall || []);
   const startY = (opts.fromY != null ? opts.fromY : wrap.scrollTop) - C * 2;
   const falling = [];
+  const snake = isSnake();
   st.cells.forEach((c, i) => {
+    if (snake && c.gone) return;
     live.add(c.id);
     let el = els.get(c.id);
     const { x, y } = posOf(i);
@@ -338,6 +347,11 @@ function hud() {
           : `${left} more ${noun} to win`;
   $('diffName').textContent = fullName(st.diff);
   $('stageName').textContent = 'Stage ' + st.stage;
+  if (isSnake()) {
+    const ready = S.reached(st);
+    $('finishBtn').classList.toggle('ready', ready);
+    if (ready) $('goalText').textContent = 'Goal reached! Clear the board for the grand prize';
+  }
   $('plusBadge').textContent = st.plus;
   $('plusBtn').classList.toggle('empty', st.plus <= 0);
   $('shuffleBadge').textContent = st.shuffles;
@@ -382,6 +396,7 @@ function setStuckUI(on) {
 // After every move: won? stuck?
 function afterMove() {
   if (!st || winOpen) return;
+  if (isSnake()) return snakeAfterMove();
   if (G().won(st)) {
     clearTimeout(winTimer);
     winTimer = setTimeout(winStage, 650);
@@ -409,6 +424,48 @@ function afterMove() {
     }, 700);
   }
 }
+
+function snakeAfterMove() {
+  if (S.won(st)) {
+    clearTimeout(winTimer);
+    winTimer = setTimeout(winStage, st.cleared ? 1800 : 650);
+    return;
+  }
+  hideBubble();
+  if (!S.stuck(st)) {
+    setStuckUI(false);
+    return;
+  }
+  if (st.shuffles > 0) {
+    setStuckUI(true);
+    const text = S.reached(st)
+      ? 'No more tens. Shuffle to close the gaps and keep going, or tap Finish.'
+      : 'No more tens. Shuffle to close the gaps and mix the numbers.';
+    bubbleTimer = setTimeout(() => showBubble(text, 'shuffleBtn'), 1200);
+    return;
+  }
+  setStuckUI(false);
+  if (S.finish(st)) {
+    clearTimeout(winTimer);
+    winTimer = setTimeout(winStage, 900);
+    return;
+  }
+  setTimeout(() => {
+    $('stuckLine').textContent = `You got ${st.score} of ${st.target} points this time.`;
+    $('stuckCard').classList.remove('hidden');
+  }, 700);
+}
+
+$('finishBtn').addEventListener('click', () => {
+  if (!st || winOpen || !isSnake()) return;
+  flush();
+  hideBubble();
+  if (!S.finish(st)) {
+    toast(`Reach ${st.target} points to finish. ${S.matchesLeft(st)} more tens to go.`);
+    return;
+  }
+  winStage();
+});
 
 // ---------- taps on the board ----------
 let down = null;
@@ -458,7 +515,7 @@ function spotAt(x, y) {
   const dy = ly - (row + 0.5) * C;
   if (Math.hypot(dx, dy) > C * 0.47) return -1;
   const i = row * R.COLS + col;
-  return i < st.cells.length ? i : -1;
+  return i < st.cells.length && !st.cells[i].gone ? i : -1;
 }
 function chainDown(e, el) {
   if (!st || winOpen) return;
@@ -610,7 +667,8 @@ function snakeClear(path) {
     }, 60 * k + 120);
   });
   floatPts('+' + res.matchPoints, end.x, end.y - C * 0.4);
-  if (res.long) {
+  if (res.grand) setTimeout(grandPrize, 60 * path.length + 300);
+  else if (res.long) {
     const [ic, tx] = SNAKE_CHEERS[Math.floor(Math.random() * SNAKE_CHEERS.length)];
     cheer(ic, tx);
   }
@@ -624,6 +682,15 @@ function snakeClear(path) {
   hud();
   store();
   setTimeout(afterMove, wait + 50);
+}
+function grandPrize() {
+  const b = document.createElement('div');
+  b.className = 'grandBanner';
+  b.innerHTML = '<b>Board cleared!</b><span>Grand prize +' + S.GRAND_PRIZE + '</span>';
+  document.body.appendChild(b);
+  setTimeout(() => b.remove(), 1700);
+  sound.fanfare();
+  confetti();
 }
 function burst(c) {
   const colors = ['#2f7fe0', '#5ccf9a', '#f3a712', '#7b55d4', '#e5484d'];
@@ -859,7 +926,7 @@ $('shuffleBtn').addEventListener('click', () => {
   }
   if (!G().stuck(st) && !armed) {
     $('shuffleBtn').classList.add('armed');
-    showBubble(`Tap Shuffle again to mix up the numbers. ${st.shuffles} left this stage.`, 'shuffleBtn');
+    showBubble(`Tap Shuffle again to ${isSnake() ? 'close the gaps and mix the numbers' : 'mix up the numbers'}. ${st.shuffles} left this stage.`, 'shuffleBtn');
     armed = setTimeout(() => {
       armed = 0;
       $('shuffleBtn').classList.remove('armed');
@@ -902,7 +969,7 @@ $('hintBtn').addEventListener('click', () => {
     clearTimeout(bubbleTimer);
     const plus = st.plus > 0;
     if (plus || st.shuffles > 0)
-      showBubble(plus ? 'No matches left. Tap the plus to add more numbers.' : 'No matches left. Shuffle the board.', plus ? 'plusBtn' : 'shuffleBtn');
+      showBubble(plus ? 'No matches left. Tap the plus to add more numbers.' : isSnake() ? 'No tens left. Shuffle to close the gaps.' : 'No matches left. Shuffle the board.', plus ? 'plusBtn' : 'shuffleBtn');
     return;
   }
   hint = p.map((k) => st.cells[k].id);
@@ -948,7 +1015,9 @@ function winStage() {
   if (opened) unlock = `${fullName(opened)} is now open!`;
   store(true);
   $('winTitle').textContent = `Stage ${st.stage} done!`;
-  $('winLine').textContent = `${PRAISE[Math.floor(Math.random() * PRAISE.length)]} ${st.score} points.`;
+  $('winLine').textContent = st.cleared
+    ? `Whole board cleared! Grand prize included: ${st.score} points.`
+    : `${PRAISE[Math.floor(Math.random() * PRAISE.length)]} ${st.score} points.`;
   $('winUnlock').textContent = unlock;
   $('winUnlock').classList.toggle('hidden', !unlock);
   $('winCard').classList.remove('hidden');
@@ -1066,4 +1135,4 @@ if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 // test hook
-window.__bigten = { get st() { return st; }, R, S, tapCell, startGame, sync, els, snakeClear, save };
+window.__bigten = { get st() { return st; }, get winOpen() { return winOpen; }, R, S, tapCell, startGame, sync, els, snakeClear, save, hud, nextStage };

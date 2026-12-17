@@ -1,23 +1,27 @@
 // Deca Snake: the second BIG TEN mode. Drag through numbers that touch
 // (across, up and down, or diagonally) so they add up to exactly 10, in any
-// order and any direction. A finished chain clears, and the numbers after it
-// slide back to fill the gap. Adds, shuffles, hints and the points goal work
-// like the rest of BIG TEN. Pure logic, no screen code.
-import { COLS, PLUS_SETS, SHUFFLES, BOARD_POINTS, rng, cell, addCountFor } from './rules.js';
+// order and any direction. The board starts full. A finished chain clears and
+// leaves empty spots, so nothing else moves. When the numbers get too far
+// apart, a shuffle closes the gaps and mixes them. Reach the points goal to
+// pass; clear every number for the grand prize. Pure logic, no screen code.
+import { COLS, rng, cell } from './rules.js';
 
 export const SNAKE = 'snake';
-export const START_ROWS = 5;
+export const VER = 2; // saved rounds from older versions start fresh
+export const ROWS = 12;
+export const SIZE = ROWS * COLS;
 export const CHAIN_BASE = 10; // a chain of two numbers
 export const CHAIN_EXTRA = 5; // each number past two
 export const LONG_CHAIN = 4; // numbers in a chain that gets a cheer
+export const GRAND_PRIZE = 250; // every number cleared
 
 // Deca Snake has its own Easy, Medium and Hard. Easier levels bring more
-// small numbers, so chains of 10 are easier to find.
+// small numbers. 9s are rare everywhere, since a 9 can only go with a 1.
 export const SNAKE_MODES = ['snake-easy', 'snake-medium', 'snake-hard'];
 export const LEVELS = {
-  easy: { weights: [0, 20, 19, 18, 15, 12, 6, 4, 3, 3], goal: 1100 },
-  medium: { weights: [0, 18, 17, 16, 14, 11, 8, 6, 5, 4], goal: 1150 },
-  hard: { weights: [0, 15, 14, 13, 12, 11, 10, 9, 8, 8], goal: 1100 },
+  easy: { weights: [0, 20, 19, 18, 15, 12, 7, 4, 3, 1], goal: 430, shuffles: 5 },
+  medium: { weights: [0, 17, 16, 15, 14, 12, 9, 7, 5, 2], goal: 450, shuffles: 4 },
+  hard: { weights: [0, 13, 13, 12, 12, 11, 10, 9, 7, 3], goal: 450, shuffles: 3 },
 };
 export const isSnake = (d) => typeof d === 'string' && d.startsWith(SNAKE);
 export const levelOf = (d) => {
@@ -25,21 +29,68 @@ export const levelOf = (d) => {
   return LEVELS[l] ? l : 'medium';
 };
 
-// Points goal for a stage. Set so a stage takes all five Adds.
+// Points goal for a stage. Passing should not need a full clear.
 export function targetFor(stage, level = 'medium') {
   const s = Math.max(1, stage) - 1;
   const g = LEVELS[level].goal;
-  return Math.min(g + s * 5, g + 50);
+  return Math.min(g + s * 2, g + 30);
 }
 
-export function digit(r, level = 'medium') {
+export function digit(r, level = 'medium', max = 9) {
   const w = LEVELS[level].weights;
-  let x = r() * (w.reduce((a, b) => a + b, 0));
-  for (let d = 1; d <= 9; d++) {
+  let tot = 0;
+  for (let d = 1; d <= max; d++) tot += w[d];
+  let x = r() * tot;
+  for (let d = 1; d <= max; d++) {
     x -= w[d];
     if (x < 0) return d;
   }
   return 1;
+}
+
+// One set of numbers that adds up to exactly 10.
+function group(r, level) {
+  const g = [];
+  let rem = 10;
+  while (rem > 0) {
+    const d = rem <= 9 && g.length && r() < 0.35 ? rem : digit(r, level, Math.min(9, rem - (g.length ? 0 : 1)));
+    g.push(d);
+    rem -= d;
+  }
+  return g;
+}
+// k numbers from 1 to 9 that add up to 10
+function split(r, k) {
+  const g = Array(k).fill(1);
+  for (let left = 10 - k; left > 0; ) {
+    const i = Math.floor(r() * k);
+    if (g[i] < 9) {
+      g[i]++;
+      left--;
+    }
+  }
+  return g;
+}
+// A full board built from sets that each add up to 10, then mixed, so the
+// whole board adds up to a multiple of 10 and a full clear is possible.
+export function makeBoard(r, level = 'medium', n = SIZE) {
+  const vals = [];
+  while (vals.length < n) {
+    const left = n - vals.length;
+    if (left <= 5) {
+      vals.push(...split(r, left));
+      break;
+    }
+    let g = group(r, level);
+    for (let t = 0; t < 40 && (g.length > left || left - g.length === 1); t++) g = group(r, level);
+    if (g.length > left || left - g.length === 1) g = split(r, Math.min(left, 3));
+    vals.push(...g);
+  }
+  for (let i = vals.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [vals[i], vals[j]] = [vals[j], vals[i]];
+  }
+  return vals;
 }
 
 export const rowOf = (i) => Math.floor(i / COLS);
@@ -49,6 +100,7 @@ export function touching(a, b) {
   return Math.abs(rowOf(a) - rowOf(b)) <= 1 && Math.abs(colOf(a) - colOf(b)) <= 1;
 }
 
+export const live = (cells, i) => i >= 0 && i < cells.length && !cells[i].gone;
 export const sumOf = (cells, chain) => chain.reduce((n, i) => n + cells[i].v, 0);
 
 // Is this list of board spots a chain that clears?
@@ -57,7 +109,7 @@ export function checkChain(cells, chain) {
   const seen = new Set();
   for (let k = 0; k < chain.length; k++) {
     const i = chain[k];
-    if (i < 0 || i >= cells.length || seen.has(i)) return { ok: false, reason: 'bad' };
+    if (!live(cells, i) || seen.has(i)) return { ok: false, reason: 'bad' };
     if (k && !touching(chain[k - 1], i)) return { ok: false, reason: 'apart' };
     seen.add(i);
   }
@@ -73,7 +125,7 @@ function neighbours(cells, i) {
   const out = [];
   for (const d of NEAR) {
     const j = i + d;
-    if (j >= 0 && j < cells.length && touching(i, j)) out.push(j);
+    if (live(cells, j) && touching(i, j)) out.push(j);
   }
   return out;
 }
@@ -85,6 +137,7 @@ export function findChain(cells, opts = {}) {
   const budget = { n: opts.budget || 60000 };
   const maxLen = opts.maxLen || 10;
   for (let start = 0; start < cells.length; start++) {
+    if (!live(cells, start)) continue;
     for (let len = 2; len <= maxLen; len++) {
       const path = [start];
       const used = new Set(path);
@@ -116,6 +169,7 @@ function dfs(cells, path, used, sum, len, budget) {
 // Every chain from a start spot (for tests and the practice player).
 export function chainsFrom(cells, start, limit = 50) {
   const out = [];
+  if (!live(cells, start)) return out;
   const walk = (path, used, sum) => {
     if (out.length >= limit) return;
     if (sum === 10 && path.length >= 2) {
@@ -145,17 +199,20 @@ export const hintChain = (cells) => findChain(cells, { budget: 200000 });
 export function newRound(stage, seed, level = 'medium') {
   const r = rng(seed);
   return {
+    ver: VER,
     diff: SNAKE + '-' + level,
     stage,
     seed,
     draws: 0,
-    cells: Array.from({ length: START_ROWS * COLS }, () => cell(digit(r, level), 0)),
+    cells: makeBoard(r, level).map((v) => cell(v, 0)),
     sets: 0,
-    plus: PLUS_SETS,
-    shuffles: SHUFFLES,
+    plus: 0,
+    shuffles: LEVELS[level].shuffles,
     score: 0,
     target: targetFor(stage, level),
     matches: 0,
+    cleared: false,
+    finished: false,
   };
 }
 
@@ -164,42 +221,37 @@ function roundRng(st) {
   return rng((st.seed * 7919 + st.draws * 104729) >>> 0);
 }
 
-// Clear a chain. The numbers after it slide back to fill the gap.
+export const leftCount = (st) => st.cells.reduce((n, c) => n + (c.gone ? 0 : 1), 0);
+
+// Clear a chain. Its spots stay empty, so nothing else moves.
 export function play(st, chain) {
   const res = checkChain(st.cells, chain);
   if (!res.ok) return res;
   const ids = chain.map((i) => st.cells[i].id);
-  const drop = new Set(chain);
-  st.cells = st.cells.filter((_, i) => !drop.has(i));
-  let pts = pointsFor(chain.length);
-  const mp = pts;
+  for (const i of chain) st.cells[i].gone = true;
+  const mp = pointsFor(chain.length);
+  let pts = mp;
   st.matches++;
-  let refill = false;
-  if (st.cells.length === 0) {
-    pts += BOARD_POINTS;
-    refill = true;
-    const r = roundRng(st);
-    st.cells = Array.from({ length: START_ROWS * COLS }, () => cell(digit(r, levelOf(st.diff)), st.sets));
+  let grand = false;
+  if (leftCount(st) === 0) {
+    pts += GRAND_PRIZE;
+    grand = true;
+    st.cleared = true;
+    st.finished = true;
   }
   st.score += pts;
-  return { ok: true, ids, points: pts, matchPoints: mp, refill, long: chain.length >= LONG_CHAIN };
+  return { ok: true, ids, points: pts, matchPoints: mp, grand, long: chain.length >= LONG_CHAIN };
 }
 
-export function addNumbers(st) {
-  if (st.plus <= 0) return null;
-  st.plus--;
-  st.sets++;
-  const r = roundRng(st);
-  const add = Array.from({ length: addCountFor(st.sets) }, () => cell(digit(r, levelOf(st.diff)), st.sets));
-  st.cells = st.cells.concat(add);
-  return add;
-}
+// Deca Snake has no Adds.
+export const addNumbers = () => null;
 
+// Close every gap and mix the numbers that are left.
 export function shuffle(st) {
-  if (st.shuffles <= 0 || st.cells.length < 2) return false;
+  const p = st.cells.filter((c) => !c.gone);
+  if (st.shuffles <= 0 || p.length < 2) return false;
   st.shuffles--;
   const r = roundRng(st);
-  const p = st.cells.slice();
   for (let i = p.length - 1; i > 0; i--) {
     const j = Math.floor(r() * (i + 1));
     [p[i], p[j]] = [p[j], p[i]];
@@ -208,8 +260,15 @@ export function shuffle(st) {
   return true;
 }
 
-export const won = (st) => st.score >= st.target;
+export const reached = (st) => st.score >= st.target;
+// A stage is over when the board is clear, when the player finishes after
+// reaching the goal, or when no tens and no shuffles are left.
+export const won = (st) => !!st.finished && reached(st);
+export function finish(st) {
+  if (!reached(st)) return false;
+  st.finished = true;
+  return true;
+}
 export const stuck = (st) => !hasChain(st.cells);
-// "12 more tens to win"
-// most chains take three numbers, so count about 15 points a ten
-export const matchesLeft = (st) => Math.max(0, Math.ceil((st.target - st.score) / (CHAIN_BASE + CHAIN_EXTRA)));
+// "12 more tens to win": most chains take two or three numbers
+export const matchesLeft = (st) => Math.max(0, Math.ceil((st.target - st.score) / 12));
