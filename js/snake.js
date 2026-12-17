@@ -211,4 +211,5 @@ export function shuffle(st) {
 export const won = (st) => st.score >= st.target;
 export const stuck = (st) => !hasChain(st.cells);
 // "12 more tens to win"
-export const matchesLeft = (st) => Math.max(0, Math.ceil((st.target - st.score) / CHAIN_BASE));
+// most chains take three numbers, so count about 15 points a ten
+export const matchesLeft = (st) => Math.max(0, Math.ceil((st.target - st.score) / (CHAIN_BASE + CHAIN_EXTRA)));

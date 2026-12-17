@@ -479,9 +479,13 @@ function chainDown(e, el) {
 function chainMove(e) {
   if (!chain || e.pointerId !== chain.pid) return;
   e.preventDefault();
+  // a quick swipe can jump past cells between two moves, so walk the line
+  // between them in small steps and pick up every cell on the way
+  const x0 = chain.x, y0 = chain.y;
+  const steps = Math.max(1, Math.ceil(Math.hypot(e.clientX - x0, e.clientY - y0) / (C * 0.2)));
+  for (let k = 1; k <= steps; k++) stepTo(x0 + ((e.clientX - x0) * k) / steps, y0 + ((e.clientY - y0) * k) / steps);
   chain.x = e.clientX;
   chain.y = e.clientY;
-  stepTo(e.clientX, e.clientY);
   edgeScroll();
 }
 function stepTo(x, y) {
