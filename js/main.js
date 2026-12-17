@@ -782,7 +782,7 @@ const onResize = () => {
 };
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(refit, 300));
-if (window.visualViewport) visualViewport.window.addEventListener('resize', onResize);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
 
 // ---------- start ----------
 buildHome();
